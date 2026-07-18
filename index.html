@@ -1,0 +1,934 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Precinct Log</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🚔</text></svg>" />
+<style>*{margin:0;padding:0}img{max-width:100%}</style>
+<style>
+  :root {
+    /* blue-biased neutrals + dispatch palette (light theme default) */
+    --ground: #eef1f6;
+    --panel: #ffffff;
+    --panel-2: #f6f8fb;
+    --ink: #101828;
+    --ink-soft: #46536b;
+    --ink-faint: #8592aa;
+    --line: #dde3ee;
+    --line-strong: #c3ccdd;
+    --navy: #14203a;
+    --gold: #c6941f;
+    --gold-bright: #e7b23c;
+    --dispatch: #2f6bed;
+    --dispatch-ink: #1d4fc4;
+    --alert: #d8382b;
+    --warn: #d98a12;
+    --calm: #2f8a63;
+    --shadow: 0 1px 2px rgba(16,24,40,.06), 0 8px 24px rgba(16,24,40,.08);
+    --radius: 12px;
+    --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --ground: #0a0f1c;
+      --panel: #111a2e;
+      --panel-2: #0d1526;
+      --ink: #eef2fa;
+      --ink-soft: #aab7d0;
+      --ink-faint: #6b7893;
+      --line: #223154;
+      --line-strong: #2e4370;
+      --navy: #0d1526;
+      --gold: #e7b23c;
+      --gold-bright: #f2c85f;
+      --dispatch: #5b8bf7;
+      --dispatch-ink: #7ba4ff;
+      --alert: #f0655a;
+      --warn: #f0a63a;
+      --calm: #4bbd8b;
+      --shadow: 0 1px 2px rgba(0,0,0,.3), 0 10px 30px rgba(0,0,0,.4);
+    }
+  }
+  :root[data-theme="light"] {
+    --ground: #eef1f6; --panel: #ffffff; --panel-2: #f6f8fb;
+    --ink: #101828; --ink-soft: #46536b; --ink-faint: #8592aa;
+    --line: #dde3ee; --line-strong: #c3ccdd; --navy: #14203a;
+    --gold: #c6941f; --gold-bright: #e7b23c; --dispatch: #2f6bed;
+    --dispatch-ink: #1d4fc4; --alert: #d8382b; --warn: #d98a12; --calm: #2f8a63;
+    --shadow: 0 1px 2px rgba(16,24,40,.06), 0 8px 24px rgba(16,24,40,.08);
+  }
+  :root[data-theme="dark"] {
+    --ground: #0a0f1c; --panel: #111a2e; --panel-2: #0d1526;
+    --ink: #eef2fa; --ink-soft: #aab7d0; --ink-faint: #6b7893;
+    --line: #223154; --line-strong: #2e4370; --navy: #0d1526;
+    --gold: #e7b23c; --gold-bright: #f2c85f; --dispatch: #5b8bf7;
+    --dispatch-ink: #7ba4ff; --alert: #f0655a; --warn: #f0a63a; --calm: #4bbd8b;
+    --shadow: 0 1px 2px rgba(0,0,0,.3), 0 10px 30px rgba(0,0,0,.4);
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: var(--sans);
+    background: var(--ground);
+    color: var(--ink);
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+  button { font-family: inherit; cursor: pointer; }
+  input, select, textarea { font-family: inherit; }
+
+  .eyebrow {
+    font-size: 11px; font-weight: 700; letter-spacing: .18em;
+    text-transform: uppercase; color: var(--ink-faint);
+  }
+  .mono { font-family: var(--mono); }
+
+  /* ---------- badge-in gate ---------- */
+  .gate {
+    position: fixed; inset: 0; z-index: 50;
+    display: grid; place-items: center; padding: 24px;
+    background:
+      radial-gradient(1200px 600px at 50% -10%, rgba(47,107,237,.18), transparent 60%),
+      var(--navy);
+  }
+  .gate-card {
+    width: 100%; max-width: 380px; text-align: center;
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: 18px; padding: 34px 28px; box-shadow: var(--shadow);
+  }
+  .shield {
+    width: 76px; height: 84px; margin: 0 auto 18px;
+    display: grid; place-items: center;
+    color: var(--navy);
+    background:
+      linear-gradient(160deg, var(--gold-bright), var(--gold));
+    clip-path: polygon(50% 0, 100% 18%, 100% 62%, 50% 100%, 0 62%, 0 18%);
+    font-family: var(--mono); font-weight: 700; font-size: 26px;
+    box-shadow: inset 0 0 0 3px rgba(0,0,0,.12);
+  }
+  .gate h1 {
+    margin: 0 0 4px; font-size: 20px; letter-spacing: .14em;
+    text-transform: uppercase;
+  }
+  .gate p { margin: 0 0 22px; color: var(--ink-soft); font-size: 14px; }
+  .field { text-align: left; margin-bottom: 14px; }
+  .field label {
+    display: block; margin-bottom: 6px;
+    font-size: 11px; font-weight: 700; letter-spacing: .12em;
+    text-transform: uppercase; color: var(--ink-faint);
+  }
+  input, select, textarea {
+    width: 100%; padding: 11px 13px; font-size: 15px;
+    color: var(--ink); background: var(--panel-2);
+    border: 1px solid var(--line-strong); border-radius: 10px;
+    transition: border-color .15s, box-shadow .15s;
+  }
+  input:focus, select:focus, textarea:focus {
+    outline: none; border-color: var(--dispatch);
+    box-shadow: 0 0 0 3px rgba(47,107,237,.22);
+  }
+  textarea { resize: vertical; min-height: 84px; }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    padding: 11px 18px; border-radius: 10px; border: 1px solid transparent;
+    font-size: 14px; font-weight: 700; letter-spacing: .02em;
+    background: var(--dispatch); color: #fff;
+    transition: transform .05s, filter .15s;
+  }
+  .btn:hover { filter: brightness(1.06); }
+  .btn:active { transform: translateY(1px); }
+  .btn-block { width: 100%; }
+  .btn-ghost {
+    background: transparent; color: var(--ink-soft);
+    border-color: var(--line-strong);
+  }
+  .btn-ghost:hover { background: var(--panel-2); filter: none; }
+  .btn-danger { background: var(--alert); }
+  .gate-note {
+    margin-top: 16px; font-size: 12px; color: var(--ink-faint);
+  }
+  .gate-error {
+    margin: -4px 0 12px; font-size: 13px; color: var(--alert); font-weight: 600;
+    min-height: 18px;
+  }
+  .hidden { display: none !important; }
+
+  /* ---------- top bar ---------- */
+  .topbar {
+    position: sticky; top: 0; z-index: 20;
+    display: flex; align-items: center; gap: 14px;
+    padding: 12px 20px;
+    background: var(--navy); color: #fff;
+    border-bottom: 2px solid var(--gold);
+  }
+  .topbar .mini-shield {
+    width: 30px; height: 34px; flex: none;
+    background: linear-gradient(160deg, var(--gold-bright), var(--gold));
+    clip-path: polygon(50% 0, 100% 18%, 100% 62%, 50% 100%, 0 62%, 0 18%);
+  }
+  .dept-name { display: flex; flex-direction: column; line-height: 1.15; }
+  .dept-name b { font-size: 15px; letter-spacing: .16em; text-transform: uppercase; }
+  .dept-name span { font-size: 10px; letter-spacing: .2em; color: var(--gold-bright); text-transform: uppercase; }
+  .topbar-spacer { flex: 1; }
+  .officer-badge {
+    display: flex; align-items: center; gap: 8px;
+    padding: 6px 12px; border-radius: 999px;
+    background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.14);
+    font-size: 13px;
+  }
+  .officer-badge .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--calm); }
+  .icon-btn {
+    display: grid; place-items: center; width: 34px; height: 34px;
+    border-radius: 8px; background: rgba(255,255,255,.08);
+    border: 1px solid rgba(255,255,255,.14); color: #fff; font-size: 15px;
+  }
+  .icon-btn:hover { background: rgba(255,255,255,.16); }
+
+  /* ---------- layout ---------- */
+  .wrap {
+    max-width: 1180px; margin: 0 auto; padding: 22px 20px 60px;
+    display: grid; grid-template-columns: 380px 1fr; gap: 22px; align-items: start;
+  }
+  @media (max-width: 880px) { .wrap { grid-template-columns: 1fr; } }
+
+  .panel {
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: var(--radius); box-shadow: var(--shadow);
+  }
+  .panel-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 16px 18px; border-bottom: 1px solid var(--line);
+  }
+  .panel-head h2 { margin: 0; font-size: 14px; letter-spacing: .1em; text-transform: uppercase; }
+  .panel-body { padding: 18px; }
+
+  .form-col { position: sticky; top: 78px; }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .field-sm { margin-bottom: 12px; }
+  .field-sm label {
+    display: block; margin-bottom: 5px;
+    font-size: 10px; font-weight: 700; letter-spacing: .12em;
+    text-transform: uppercase; color: var(--ink-faint);
+  }
+
+  /* priority segmented control */
+  .seg { display: grid; grid-template-columns: repeat(3,1fr); gap: 6px; }
+  .seg label {
+    margin: 0; text-align: center; padding: 8px 4px; border-radius: 8px;
+    border: 1px solid var(--line-strong); background: var(--panel-2);
+    font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase;
+    color: var(--ink-soft); cursor: pointer; transition: all .12s;
+  }
+  .seg input { position: absolute; opacity: 0; pointer-events: none; }
+  .seg input:checked + label.p-low { border-color: var(--calm); color: var(--calm); background: color-mix(in srgb, var(--calm) 12%, transparent); }
+  .seg input:checked + label.p-med { border-color: var(--warn); color: var(--warn); background: color-mix(in srgb, var(--warn) 14%, transparent); }
+  .seg input:checked + label.p-high { border-color: var(--alert); color: var(--alert); background: color-mix(in srgb, var(--alert) 14%, transparent); }
+
+  .photo-drop {
+    display: flex; align-items: center; gap: 10px;
+    padding: 10px 12px; border: 1px dashed var(--line-strong);
+    border-radius: 10px; color: var(--ink-faint); font-size: 13px;
+    background: var(--panel-2);
+  }
+  .photo-drop:hover { border-color: var(--dispatch); color: var(--ink-soft); }
+  .photo-thumb { width: 42px; height: 42px; border-radius: 6px; object-fit: cover; border: 1px solid var(--line-strong); }
+
+  /* ---------- filters ---------- */
+  .toolbar {
+    display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+    margin-bottom: 16px;
+  }
+  .search { flex: 1; min-width: 180px; position: relative; }
+  .search input { padding-left: 34px; }
+  .search::before {
+    content: "⌕"; position: absolute; left: 11px; top: 50%; transform: translateY(-50%);
+    color: var(--ink-faint); font-size: 18px;
+  }
+  .filters { display: flex; gap: 8px; flex-wrap: wrap; }
+  .chip-filter {
+    padding: 8px 12px; border-radius: 999px; font-size: 12px; font-weight: 600;
+    background: var(--panel); border: 1px solid var(--line-strong); color: var(--ink-soft);
+  }
+  .chip-filter.active { background: var(--navy); color: #fff; border-color: var(--navy); }
+
+  .stats { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+  .stat {
+    flex: 1; min-width: 90px; padding: 12px 14px; border-radius: 10px;
+    background: var(--panel); border: 1px solid var(--line);
+  }
+  .stat b { display: block; font-size: 22px; font-family: var(--mono); }
+  .stat span { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-faint); }
+
+  /* ---------- case cards ---------- */
+  .cases { display: flex; flex-direction: column; gap: 12px; }
+  .case {
+    position: relative; display: grid; grid-template-columns: auto 1fr auto; gap: 14px;
+    padding: 15px 16px 15px 18px; overflow: hidden;
+  }
+  .case::before {
+    content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 5px;
+  }
+  .case.p-low::before { background: var(--calm); }
+  .case.p-med::before { background: var(--warn); }
+  .case.p-high::before { background: var(--alert); }
+  .case.closed { opacity: .62; }
+  .case-photo {
+    width: 58px; height: 58px; border-radius: 8px; object-fit: cover;
+    border: 1px solid var(--line-strong); flex: none;
+  }
+  .case-icon {
+    width: 42px; height: 42px; border-radius: 8px; display: grid; place-items: center;
+    background: var(--panel-2); border: 1px solid var(--line); font-size: 20px; flex: none;
+  }
+  .case-main { min-width: 0; }
+  .case-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 3px; }
+  .case-id { font-family: var(--mono); font-size: 11px; color: var(--dispatch-ink); font-weight: 700; }
+  .cat-chip {
+    font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
+    padding: 2px 8px; border-radius: 999px; background: var(--panel-2);
+    border: 1px solid var(--line-strong); color: var(--ink-soft);
+  }
+  .status-chip {
+    font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
+    padding: 2px 8px; border-radius: 999px;
+  }
+  .status-chip.open { color: var(--dispatch-ink); background: color-mix(in srgb, var(--dispatch) 14%, transparent); }
+  .status-chip.done { color: var(--calm); background: color-mix(in srgb, var(--calm) 14%, transparent); }
+  .case-title { font-size: 15px; font-weight: 700; margin: 0 0 3px; }
+  .case-desc { font-size: 13px; color: var(--ink-soft); margin: 0 0 6px; white-space: pre-wrap; word-break: break-word; }
+  .case-meta { font-size: 11px; color: var(--ink-faint); display: flex; gap: 12px; flex-wrap: wrap; }
+  .case-meta .mono { color: var(--ink-faint); }
+  .case-actions { display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
+  .mini-btn {
+    padding: 5px 10px; font-size: 11px; font-weight: 700; border-radius: 7px;
+    border: 1px solid var(--line-strong); background: var(--panel-2); color: var(--ink-soft);
+    white-space: nowrap;
+  }
+  .mini-btn:hover { border-color: var(--dispatch); color: var(--dispatch-ink); }
+  .mini-btn.danger:hover { border-color: var(--alert); color: var(--alert); }
+
+  .empty {
+    text-align: center; padding: 48px 20px; color: var(--ink-faint);
+    border: 1px dashed var(--line-strong); border-radius: var(--radius);
+  }
+  .empty .big { font-size: 34px; margin-bottom: 8px; }
+
+  .footer-note {
+    max-width: 1180px; margin: 0 auto; padding: 0 20px 40px;
+    font-size: 12px; color: var(--ink-faint); line-height: 1.6;
+  }
+  .footer-note b { color: var(--ink-soft); }
+
+  /* ---------- police beacon lights ---------- */
+  .beacon { display: flex; gap: 5px; align-items: center; }
+  .beacon i { width: 9px; height: 9px; border-radius: 50%; display: block; }
+  .beacon .b-red { background: #ff3b30; box-shadow: 0 0 9px #ff3b30; animation: flash 1s steps(1) infinite; }
+  .beacon .b-blue { background: #2f6bed; box-shadow: 0 0 9px #2f6bed; animation: flash 1s steps(1) infinite; animation-delay: .5s; }
+  @keyframes flash { 0%, 50% { opacity: 1; } 51%, 100% { opacity: .22; } }
+
+  .lightbar {
+    position: absolute; left: 0; right: 0; bottom: -2px; height: 2px;
+    background: linear-gradient(90deg, #ff3b30, #2f6bed, #ff3b30, #2f6bed);
+    background-size: 200% 100%; animation: slide 3s linear infinite;
+  }
+  @keyframes slide { to { background-position: 200% 0; } }
+
+  /* rotating beacon beam behind the shield on the gate */
+  .beam {
+    position: absolute; top: -50%; left: 50%; width: 200%; height: 200%;
+    transform: translateX(-50%); pointer-events: none; z-index: 0;
+    background: conic-gradient(from 0deg, transparent 0 78%, rgba(231,178,60,.16) 86%, transparent 94%);
+    animation: spin 7s linear infinite;
+  }
+  .gate-card { position: relative; overflow: hidden; }
+  .gate-card > * { position: relative; z-index: 1; }
+  @keyframes spin { to { transform: translateX(-50%) rotate(360deg); } }
+
+  .case { transition: transform .12s ease, box-shadow .12s ease; }
+  .case:hover { transform: translateY(-2px); }
+  .btn { box-shadow: 0 2px 0 color-mix(in srgb, var(--dispatch) 55%, #000); }
+  .btn:active { box-shadow: none; }
+
+  /* ---------- voice / mic ---------- */
+  .voice-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .btn-rec, .btn-mic {
+    display: inline-flex; align-items: center; gap: 7px;
+    padding: 10px 14px; border-radius: 9px; font-size: 13px; font-weight: 700;
+    border: 1px solid var(--line-strong); background: var(--panel-2); color: var(--ink-soft);
+    transition: border-color .12s, color .12s;
+  }
+  .btn-rec:hover, .btn-mic:hover { border-color: var(--dispatch); color: var(--dispatch-ink); }
+  .btn-rec .rec-dot { width: 11px; height: 11px; border-radius: 50%; background: var(--alert); }
+  .btn-rec.recording { border-color: var(--alert); color: var(--alert); background: color-mix(in srgb, var(--alert) 10%, transparent); }
+  .btn-rec.recording .rec-dot { animation: pulse 1s infinite; }
+  .btn-mic.listening { border-color: var(--alert); color: var(--alert); background: color-mix(in srgb, var(--alert) 10%, transparent); }
+  @keyframes pulse { 50% { opacity: .25; transform: scale(.65); } }
+  .case-audio, #recPreview { width: 100%; height: 36px; margin-top: 8px; }
+
+  /* ---------- realistic emergency light bar ---------- */
+  .cop-lights {
+    display: flex; gap: 2px; padding: 4px 6px;
+    background: linear-gradient(180deg, #0b0e16, #04060c);
+    border-bottom: 1px solid #000;
+  }
+  .cop-lights .lamp {
+    flex: 1; height: 9px; border-radius: 4px; opacity: .16;
+    box-shadow: inset 0 1px 1px rgba(255,255,255,.25);
+  }
+  .cop-lights .red { background: radial-gradient(circle at 50% 30%, #ff8a80, #d00c00); animation: copRed 1.1s steps(1) infinite; }
+  .cop-lights .blue { background: radial-gradient(circle at 50% 30%, #9fbcff, #0c3fd6); animation: copBlue 1.1s steps(1) infinite; }
+  @keyframes copRed {
+    0% { opacity: 1; box-shadow: 0 0 12px 1px #ff2a1a; }
+    8% { opacity: .16; box-shadow: none; }
+    16% { opacity: 1; box-shadow: 0 0 12px 1px #ff2a1a; }
+    24%, 100% { opacity: .16; box-shadow: none; }
+  }
+  @keyframes copBlue {
+    0%, 49% { opacity: .16; box-shadow: none; }
+    50% { opacity: 1; box-shadow: 0 0 12px 1px #2a6bff; }
+    58% { opacity: .16; box-shadow: none; }
+    66% { opacity: 1; box-shadow: 0 0 12px 1px #2a6bff; }
+    74%, 100% { opacity: .16; box-shadow: none; }
+  }
+
+  /* brushed-metal header + strobe wash */
+  .topbar {
+    overflow: hidden;
+    background: linear-gradient(180deg, #1b2b49 0%, #14203a 45%, #0d1526 100%);
+  }
+  .topbar::before {
+    content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 0;
+    background:
+      radial-gradient(220px 70px at 22% 50%, rgba(255,42,26,.28), transparent 70%),
+      radial-gradient(220px 70px at 78% 50%, rgba(42,107,255,.28), transparent 70%);
+    animation: washFlip 1.1s steps(1) infinite;
+  }
+  @keyframes washFlip { 0%,49% { transform: scaleX(1); } 50%,100% { transform: scaleX(-1); } }
+  .topbar > * { position: relative; z-index: 1; }
+
+  /* ---------- vector police badge ---------- */
+  .badge-svg { display: block; }
+  .badge-lg { width: 100px; height: 116px; margin: 0 auto 16px; filter: drop-shadow(0 8px 12px rgba(0,0,0,.4)); }
+  .badge-sm { width: 30px; height: 35px; flex: none; filter: drop-shadow(0 2px 3px rgba(0,0,0,.45)); }
+
+  /* ---------- cruiser light wash on sign-in ---------- */
+  .gate { overflow: hidden; }
+  .gate::before, .gate::after {
+    content: ""; position: absolute; top: 0; bottom: 0; width: 55%;
+    pointer-events: none; z-index: 0;
+  }
+  .gate::before { left: 0; background: radial-gradient(65% 55% at 0% 50%, rgba(255,42,26,.4), transparent 72%); animation: amb 1.2s steps(1) infinite; }
+  .gate::after { right: 0; background: radial-gradient(65% 55% at 100% 50%, rgba(42,107,255,.4), transparent 72%); animation: amb 1.2s steps(1) infinite; animation-delay: .6s; }
+  @keyframes amb { 0%,49% { opacity: 1; } 50%,100% { opacity: .08; } }
+  .gate-card { z-index: 1; }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, .beacon i, .lightbar, .beam,
+    .cop-lights .lamp, .topbar::before, .gate::before, .gate::after {
+      animation: none !important; transition: none !important;
+    }
+    .cop-lights .lamp { opacity: .8; }
+  }
+</style>
+
+<!-- ============ BADGE-IN GATE ============ -->
+<div class="gate" id="gate">
+  <div class="gate-card">
+    <div class="beam" aria-hidden="true"></div>
+    <svg class="badge-svg badge-lg" viewBox="0 0 120 140" aria-hidden="true"><defs><linearGradient id="bg2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fdeaa8"/><stop offset=".42" stop-color="#e7b23c"/><stop offset=".58" stop-color="#c6941f"/><stop offset="1" stop-color="#7c590d"/></linearGradient><radialGradient id="sh2" cx=".5" cy=".28" r=".75"><stop offset="0" stop-color="#fff" stop-opacity=".7"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/></radialGradient></defs><path d="M60 6 108 20C112 21 114 24 114 28L114 74C114 104 90 126 60 136 30 126 6 104 6 74L6 28C6 24 8 21 12 20Z" fill="url(#bg2)" stroke="#5c410a" stroke-width="2.5"/><path d="M60 20 98 31C101 32 102 34 102 37L102 73C102 96 84 113 60 121 36 113 18 96 18 73L18 37C18 34 19 32 22 31Z" fill="#12203c" stroke="#e7b23c" stroke-width="1.5"/><path d="M60 42 65 56.5 80.5 56.8 68.2 66 72.6 81 60 72 47.4 81 51.8 66 39.5 56.8 55 56.5Z" fill="url(#bg2)" stroke="#7c590d"/><text x="60" y="102" text-anchor="middle" fill="#e7b23c" font-family="ui-monospace,monospace" font-size="11" font-weight="700" letter-spacing="1">PRECINCT</text><path d="M60 6 108 20C112 21 114 24 114 28L114 74C114 104 90 126 60 136 30 126 6 104 6 74L6 28C6 24 8 21 12 20Z" fill="url(#sh2)"/></svg>
+    <h1>Precinct Log</h1>
+    <p>Members only. Enter the shared badge code.</p>
+    <div class="gate-error" id="gateError"></div>
+    <div class="field">
+      <label for="badge">Badge code</label>
+      <input id="badge" type="password" autocomplete="off" placeholder="••••••" />
+    </div>
+    <div class="field">
+      <label for="whoami">Signing in as</label>
+      <select id="whoami">
+        <option value="">Select officer…</option>
+      </select>
+    </div>
+    <button class="btn btn-block" id="enterBtn">Badge in →</button>
+    <div class="gate-note" id="setupNote"></div>
+  </div>
+</div>
+
+<!-- ============ APP ============ -->
+<div id="app" class="hidden">
+  <div class="cop-lights" aria-hidden="true">
+    <b class="lamp red"></b><b class="lamp red"></b><b class="lamp red"></b><b class="lamp red"></b><b class="lamp red"></b><b class="lamp red"></b><b class="lamp red"></b>
+    <b class="lamp blue"></b><b class="lamp blue"></b><b class="lamp blue"></b><b class="lamp blue"></b><b class="lamp blue"></b><b class="lamp blue"></b><b class="lamp blue"></b>
+  </div>
+  <div class="topbar">
+    <div class="lightbar"></div>
+    <svg class="badge-svg badge-sm" viewBox="0 0 120 140" aria-hidden="true"><defs><linearGradient id="bg1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fdeaa8"/><stop offset=".42" stop-color="#e7b23c"/><stop offset=".58" stop-color="#c6941f"/><stop offset="1" stop-color="#7c590d"/></linearGradient><radialGradient id="sh1" cx=".5" cy=".28" r=".75"><stop offset="0" stop-color="#fff" stop-opacity=".7"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/></radialGradient></defs><path d="M60 6 108 20C112 21 114 24 114 28L114 74C114 104 90 126 60 136 30 126 6 104 6 74L6 28C6 24 8 21 12 20Z" fill="url(#bg1)" stroke="#5c410a" stroke-width="2.5"/><path d="M60 20 98 31C101 32 102 34 102 37L102 73C102 96 84 113 60 121 36 113 18 96 18 73L18 37C18 34 19 32 22 31Z" fill="#12203c" stroke="#e7b23c" stroke-width="1.5"/><path d="M60 44 64.7 57.5 79 57.8 67.6 66.5 71.8 80.2 60 72 48.2 80.2 52.4 66.5 41 57.8 55.3 57.5Z" fill="url(#bg1)" stroke="#7c590d"/><text x="60" y="103" text-anchor="middle" fill="#e7b23c" font-family="ui-monospace,monospace" font-size="12" font-weight="700">PD</text><path d="M60 6 108 20C112 21 114 24 114 28L114 74C114 104 90 126 60 136 30 126 6 104 6 74L6 28C6 24 8 21 12 20Z" fill="url(#sh1)"/></svg>
+    <div class="dept-name">
+      <b>Precinct Log</b>
+      <span id="deptSub">Brothers Division</span>
+    </div>
+    <div class="beacon" aria-hidden="true"><i class="b-red"></i><i class="b-blue"></i></div>
+    <div class="topbar-spacer"></div>
+    <div class="officer-badge"><span class="dot"></span> Officer <b id="curOfficer" style="margin-left:2px">—</b></div>
+    <button class="icon-btn" id="themeBtn" title="Toggle light/dark">◐</button>
+    <button class="icon-btn" id="menuBtn" title="Data & settings">⋯</button>
+  </div>
+
+  <div class="wrap">
+    <!-- FILE A REPORT -->
+    <div class="form-col">
+      <div class="panel">
+        <div class="panel-head"><h2>File a report</h2><span class="eyebrow" id="nextCase"></span></div>
+        <div class="panel-body">
+          <form id="reportForm">
+            <div class="field-sm">
+              <label for="title">What happened?</label>
+              <input id="title" required maxlength="80" placeholder="e.g. Missing snacks from the kitchen" />
+            </div>
+            <div class="row2">
+              <div class="field-sm">
+                <label for="category">Category</label>
+                <select id="category">
+                  <option>Property crime</option>
+                  <option>Suspicious activity</option>
+                  <option>Noise complaint</option>
+                  <option>Rule violation</option>
+                  <option>Missing item</option>
+                  <option>Public disturbance</option>
+                  <option>Traffic (scooter/bike)</option>
+                  <option>Other</option>
+                </select>
+              </div>
+              <div class="field-sm">
+                <label for="location">Location</label>
+                <input id="location" maxlength="60" placeholder="e.g. Living room" />
+              </div>
+            </div>
+            <div class="field-sm">
+              <label>Priority</label>
+              <div class="seg">
+                <input type="radio" name="priority" id="pl" value="low"><label class="p-low" for="pl">Low</label>
+                <input type="radio" name="priority" id="pm" value="med" checked><label class="p-med" for="pm">Medium</label>
+                <input type="radio" name="priority" id="ph" value="high"><label class="p-high" for="ph">High</label>
+              </div>
+            </div>
+            <div class="field-sm">
+              <label for="desc">Statement / details</label>
+              <textarea id="desc" maxlength="1000" placeholder="Describe the incident, witnesses, evidence…"></textarea>
+            </div>
+            <div class="field-sm">
+              <label>Evidence photo (optional)</label>
+              <label class="photo-drop" for="photo" id="photoLabel">
+                <span id="photoText">📎 Attach a photo</span>
+                <img id="photoThumb" class="photo-thumb hidden" alt="evidence preview" />
+              </label>
+              <input id="photo" type="file" accept="image/*" class="hidden" />
+            </div>
+            <div class="field-sm">
+              <label>Voice statement (optional)</label>
+              <div class="voice-row">
+                <button type="button" class="btn-rec" id="recBtn"><span class="rec-dot"></span> <span id="recLabel">Record</span></button>
+                <button type="button" class="btn-mic" id="dictateBtn">🎤 Dictate into statement</button>
+              </div>
+              <audio id="recPreview" class="hidden" controls></audio>
+            </div>
+            <button class="btn btn-block" type="submit">🚔 File report</button>
+          </form>
+        </div>
+      </div>
+    </div>
+
+    <!-- CASE LOG -->
+    <div>
+      <div class="stats" id="stats"></div>
+      <div class="toolbar">
+        <div class="search"><input id="search" placeholder="Search case log…" /></div>
+        <div class="filters" id="statusFilters">
+          <button class="chip-filter active" data-status="all">All</button>
+          <button class="chip-filter" data-status="open">Open</button>
+          <button class="chip-filter" data-status="closed">Closed</button>
+        </div>
+      </div>
+      <div class="cases" id="cases"></div>
+    </div>
+  </div>
+
+  <div class="footer-note">
+    <b>How sharing works:</b> reports are saved on <b>this device only</b>. To share your log with your brother, tap <b>⋯ → Export log</b> and send him the file — he opens <b>⋯ → Import log</b> to merge it in. Nothing is uploaded anywhere; it's just you two.
+  </div>
+</div>
+
+<!-- hidden file input for import -->
+<input id="importFile" type="file" accept="application/json,.json" class="hidden" />
+
+<script>
+(function () {
+  "use strict";
+
+  // ---------- config (edit these two for your family) ----------
+  var BADGE_CODE = "676767";               // shared code both brothers type in
+  var OFFICERS = ["Bar", "Raz"];           // Raz = officer + prime suspect 🚨
+  var STORE_KEY = "precinct.cases.v1";
+  var THEME_KEY = "precinct.theme";
+  var SESSION_KEY = "precinct.officer";
+
+  var $ = function (id) { return document.getElementById(id); };
+  var cases = [];
+  var filterStatus = "all";
+  var searchTerm = "";
+  var pendingPhoto = null;
+  var pendingAudio = null;
+
+  var CAT_ICON = {
+    "Property crime": "📦", "Suspicious activity": "🕵️", "Noise complaint": "🔊",
+    "Rule violation": "🚫", "Missing item": "🔍", "Public disturbance": "📣",
+    "Traffic (scooter/bike)": "🛴", "Other": "📋"
+  };
+
+  // ---------- storage ----------
+  function load() {
+    try { cases = JSON.parse(localStorage.getItem(STORE_KEY)) || []; }
+    catch (e) { cases = []; }
+  }
+  function save() {
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(cases)); }
+    catch (e) { alert("Couldn't save — storage may be full (photos are large)."); }
+  }
+
+  // ---------- helpers ----------
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+  function pad(n) { return n < 10 ? "0" + n : "" + n; }
+  function caseNumber(d) {
+    var seq = cases.length + 1;
+    return "PD-" + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + "-" + pad(seq);
+  }
+  function fmtTime(iso) {
+    var d = new Date(iso);
+    return d.toLocaleDateString(undefined, { month: "short", day: "numeric" }) +
+      " · " + d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  }
+
+  // ---------- render ----------
+  function render() {
+    $("nextCase").textContent = "Next: " + caseNumber(new Date());
+    renderStats();
+    var list = cases.slice().sort(function (a, b) { return b.ts.localeCompare(a.ts); });
+    if (filterStatus !== "all") {
+      list = list.filter(function (c) { return filterStatus === "closed" ? c.closed : !c.closed; });
+    }
+    if (searchTerm) {
+      var q = searchTerm.toLowerCase();
+      list = list.filter(function (c) {
+        return (c.title + " " + c.desc + " " + c.category + " " + c.location + " " + c.id + " " + c.officer)
+          .toLowerCase().indexOf(q) !== -1;
+      });
+    }
+    var box = $("cases");
+    if (!list.length) {
+      box.innerHTML = '<div class="empty"><div class="big">🗂️</div>' +
+        (cases.length ? "No cases match your filter." : "No cases on file yet. File the first report →") +
+        "</div>";
+      return;
+    }
+    box.innerHTML = list.map(caseCard).join("");
+  }
+
+  function renderStats() {
+    var open = cases.filter(function (c) { return !c.closed; }).length;
+    var high = cases.filter(function (c) { return c.priority === "high" && !c.closed; }).length;
+    $("stats").innerHTML =
+      stat(cases.length, "Total cases") +
+      stat(open, "Open") +
+      stat(high, "High priority") +
+      stat(cases.length - open, "Closed");
+  }
+  function stat(n, label) {
+    return '<div class="stat"><b>' + n + '</b><span>' + label + "</span></div>";
+  }
+
+  function caseCard(c) {
+    var pClass = "p-" + c.priority;
+    var media = c.photo
+      ? '<img class="case-photo" src="' + c.photo + '" alt="evidence" />'
+      : '<div class="case-icon">' + (CAT_ICON[c.category] || "📋") + "</div>";
+    return '<div class="panel case ' + pClass + (c.closed ? " closed" : "") + '">' +
+      media +
+      '<div class="case-main">' +
+        '<div class="case-top">' +
+          '<span class="case-id">' + esc(c.id) + '</span>' +
+          '<span class="cat-chip">' + esc(c.category) + '</span>' +
+          '<span class="status-chip ' + (c.closed ? "done" : "open") + '">' + (c.closed ? "Closed" : "Open") + '</span>' +
+        '</div>' +
+        '<p class="case-title">' + esc(c.title) + '</p>' +
+        (c.desc ? '<p class="case-desc">' + esc(c.desc) + '</p>' : '') +
+        (c.audio ? '<audio class="case-audio" controls src="' + c.audio + '"></audio>' : '') +
+        '<div class="case-meta">' +
+          (c.location ? '<span>📍 ' + esc(c.location) + '</span>' : '') +
+          '<span>👮 ' + esc(c.officer) + '</span>' +
+          '<span class="mono">' + fmtTime(c.ts) + '</span>' +
+        '</div>' +
+      '</div>' +
+      '<div class="case-actions">' +
+        '<button class="mini-btn" data-act="toggle" data-id="' + c.id + '">' + (c.closed ? "Reopen" : "Close case") + '</button>' +
+        '<button class="mini-btn danger" data-act="del" data-id="' + c.id + '">Delete</button>' +
+      '</div>' +
+    '</div>';
+  }
+
+  // ---------- actions ----------
+  $("cases").addEventListener("click", function (e) {
+    var btn = e.target.closest("[data-act]");
+    if (!btn) return;
+    var id = btn.getAttribute("data-id");
+    var c = cases.find(function (x) { return x.id === id; });
+    if (!c) return;
+    if (btn.getAttribute("data-act") === "toggle") { c.closed = !c.closed; save(); render(); }
+    else if (btn.getAttribute("data-act") === "del") {
+      if (confirm("Delete case " + c.id + "? This can't be undone.")) {
+        cases = cases.filter(function (x) { return x.id !== id; });
+        save(); render();
+      }
+    }
+  });
+
+  $("reportForm").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var now = new Date();
+    var priEl = document.querySelector('input[name="priority"]:checked');
+    cases.push({
+      id: caseNumber(now),
+      ts: now.toISOString(),
+      title: $("title").value.trim(),
+      category: $("category").value,
+      location: $("location").value.trim(),
+      priority: priEl ? priEl.value : "med",
+      desc: $("desc").value.trim(),
+      photo: pendingPhoto,
+      audio: pendingAudio,
+      officer: $("curOfficer").textContent,
+      closed: false
+    });
+    save();
+    e.target.reset();
+    pendingPhoto = null;
+    pendingAudio = null;
+    $("photoThumb").classList.add("hidden");
+    $("photoText").textContent = "📎 Attach a photo";
+    $("recPreview").classList.add("hidden");
+    $("recPreview").removeAttribute("src");
+    document.querySelector('#pm').checked = true;
+    render();
+  });
+
+  // ---------- voice memo (record + attach) ----------
+  var mediaRecorder = null, recChunks = [], recording = false;
+  $("recBtn").addEventListener("click", function () {
+    if (recording) { if (mediaRecorder) mediaRecorder.stop(); return; }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      alert("Your browser won't let this page use the mic here. Open the app in Chrome, and allow the microphone when it asks.");
+      return;
+    }
+    navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+      recChunks = [];
+      mediaRecorder = new MediaRecorder(stream);
+      mediaRecorder.ondataavailable = function (e) { if (e.data.size) recChunks.push(e.data); };
+      mediaRecorder.onstop = function () {
+        var blob = new Blob(recChunks, { type: "audio/webm" });
+        var reader = new FileReader();
+        reader.onload = function (ev) {
+          pendingAudio = ev.target.result;
+          $("recPreview").src = pendingAudio;
+          $("recPreview").classList.remove("hidden");
+        };
+        reader.readAsDataURL(blob);
+        stream.getTracks().forEach(function (t) { t.stop(); });
+        recording = false;
+        $("recBtn").classList.remove("recording");
+        $("recLabel").textContent = "Record again";
+      };
+      mediaRecorder.start();
+      recording = true;
+      $("recBtn").classList.add("recording");
+      $("recLabel").textContent = "Stop";
+    }).catch(function () {
+      alert("Couldn't reach the microphone. Check that you allowed mic access for this page.");
+    });
+  });
+
+  // ---------- dictation (speech → statement text) ----------
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) {
+    $("dictateBtn").style.display = "none";
+  } else {
+    var recog = new SR();
+    recog.continuous = true;
+    recog.interimResults = false;
+    var listening = false, baseText = "";
+    recog.onresult = function (e) {
+      var added = "";
+      for (var i = e.resultIndex; i < e.results.length; i++) {
+        if (e.results[i].isFinal) added += e.results[i][0].transcript;
+      }
+      if (added) {
+        baseText = (baseText ? baseText + " " : "") + added.trim();
+        $("desc").value = baseText;
+      }
+    };
+    recog.onend = function () {
+      listening = false;
+      $("dictateBtn").classList.remove("listening");
+      $("dictateBtn").textContent = "🎤 Dictate into statement";
+    };
+    recog.onerror = function () { recog.stop(); };
+    $("dictateBtn").addEventListener("click", function () {
+      if (listening) { recog.stop(); return; }
+      baseText = $("desc").value.trim();
+      try { recog.start(); } catch (err) { return; }
+      listening = true;
+      $("dictateBtn").classList.add("listening");
+      $("dictateBtn").textContent = "● Listening — tap to stop";
+    });
+  }
+
+  // photo attach (downscale to keep localStorage small)
+  $("photo").addEventListener("change", function (e) {
+    var file = e.target.files[0];
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function (ev) {
+      var img = new Image();
+      img.onload = function () {
+        var max = 900, w = img.width, h = img.height;
+        if (w > max || h > max) { var r = Math.min(max / w, max / h); w = w * r | 0; h = h * r | 0; }
+        var cv = document.createElement("canvas");
+        cv.width = w; cv.height = h;
+        cv.getContext("2d").drawImage(img, 0, 0, w, h);
+        pendingPhoto = cv.toDataURL("image/jpeg", 0.7);
+        $("photoThumb").src = pendingPhoto;
+        $("photoThumb").classList.remove("hidden");
+        $("photoText").textContent = "Photo attached — tap to change";
+      };
+      img.src = ev.target.result;
+    };
+    reader.readAsDataURL(file);
+  });
+
+  // ---------- filters / search ----------
+  $("statusFilters").addEventListener("click", function (e) {
+    var b = e.target.closest(".chip-filter");
+    if (!b) return;
+    filterStatus = b.getAttribute("data-status");
+    [].forEach.call(this.children, function (c) { c.classList.toggle("active", c === b); });
+    render();
+  });
+  $("search").addEventListener("input", function () { searchTerm = this.value; render(); });
+
+  // ---------- theme ----------
+  function applyTheme(t) {
+    document.documentElement.setAttribute("data-theme", t);
+    try { localStorage.setItem(THEME_KEY, t); } catch (e) {}
+  }
+  $("themeBtn").addEventListener("click", function () {
+    var cur = document.documentElement.getAttribute("data-theme");
+    if (!cur) cur = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    applyTheme(cur === "dark" ? "light" : "dark");
+  });
+  (function () { var t = null; try { t = localStorage.getItem(THEME_KEY); } catch (e) {} if (t) applyTheme(t); })();
+
+  // ---------- data menu: export / import / wipe ----------
+  $("menuBtn").addEventListener("click", function () {
+    var choice = prompt(
+      "DATA & SETTINGS — type a number:\n\n" +
+      "1  Export log (share with your brother)\n" +
+      "2  Import a log file (merge in)\n" +
+      "3  Sign out\n" +
+      "4  Erase ALL cases on this device"
+    );
+    if (choice === "1") exportLog();
+    else if (choice === "2") $("importFile").click();
+    else if (choice === "3") { try { sessionStorage.removeItem(SESSION_KEY); } catch (e) {} location.reload(); }
+    else if (choice === "4") {
+      if (confirm("Erase ALL " + cases.length + " cases on this device? Export first if you want a backup.")) {
+        cases = []; save(); render();
+      }
+    }
+  });
+
+  function exportLog() {
+    var blob = new Blob([JSON.stringify(cases, null, 2)], { type: "application/json" });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url;
+    a.download = "precinct-log-" + new Date().toISOString().slice(0, 10) + ".json";
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  $("importFile").addEventListener("change", function (e) {
+    var file = e.target.files[0];
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function (ev) {
+      try {
+        var incoming = JSON.parse(ev.target.result);
+        if (!Array.isArray(incoming)) throw new Error("bad file");
+        var seen = {};
+        cases.forEach(function (c) { seen[c.id] = true; });
+        var added = 0;
+        incoming.forEach(function (c) {
+          if (c && c.id && !seen[c.id]) { cases.push(c); seen[c.id] = true; added++; }
+        });
+        save(); render();
+        alert("Merged " + added + " new case" + (added === 1 ? "" : "s") + " into your log.");
+      } catch (err) { alert("That doesn't look like a Precinct Log export file."); }
+    };
+    reader.readAsText(file);
+    e.target.value = "";
+  });
+
+  // ---------- gate ----------
+  function initGate() {
+    var sel = $("whoami");
+    OFFICERS.forEach(function (name) {
+      var o = document.createElement("option");
+      o.value = name; o.textContent = name; sel.appendChild(o);
+    });
+    $("setupNote").innerHTML = "Not set up yet? Open this file and edit <b>BADGE_CODE</b> and <b>OFFICERS</b> near the top of the script.";
+
+    function tryEnter() {
+      var code = $("badge").value;
+      var who = $("whoami").value;
+      if (!who) { $("gateError").textContent = "Pick which officer you are."; return; }
+      if (code !== BADGE_CODE) { $("gateError").textContent = "Wrong badge code."; $("badge").value = ""; return; }
+      try { sessionStorage.setItem(SESSION_KEY, who); } catch (e) {}
+      enterApp(who);
+    }
+    $("enterBtn").addEventListener("click", tryEnter);
+    $("badge").addEventListener("keydown", function (e) { if (e.key === "Enter") tryEnter(); });
+
+    var saved = null;
+    try { saved = sessionStorage.getItem(SESSION_KEY); } catch (e) {}
+    if (saved && OFFICERS.indexOf(saved) !== -1) enterApp(saved);
+  }
+
+  function enterApp(who) {
+    $("curOfficer").textContent = who;
+    $("gate").classList.add("hidden");
+    $("app").classList.remove("hidden");
+    load();
+    render();
+  }
+
+  initGate();
+})();
+</script>
+
+</body>
+</html>
